@@ -69,6 +69,8 @@ def run(app, payload: dict) -> dict:
         print("Sample hotspot:", hot_rows[0])
     n_hot = insert_rows(app, "HotspotCell", hot_rows)
 
+    
+
     # ---- Trend alerts: calendar-aware weekly z-scores ------------------------
     weekly: dict = defaultdict(Counter)
     for r in cases:
@@ -114,5 +116,15 @@ def run(app, payload: dict) -> dict:
                              "Year": year, "MissingSerial": missing})
     n_gaps = insert_rows(app, "SerialGap", gap_rows)
 
+    
+
+    
+
     log_step(app, "intelligence", len(cases), n_hot + n_alerts + n_gaps)
-    return {"status": "ok", "hotspots": n_hot, "alerts": n_alerts, "serial_gaps": n_gaps}
+    return {
+        "status": "ok",
+        "hotspots": n_hot,
+        "alerts": n_alerts,
+        "serial_gaps": n_gaps
+        
+    }

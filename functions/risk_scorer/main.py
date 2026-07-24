@@ -15,9 +15,9 @@ from common.db import zcql_all, insert_rows, truncate, log_step
 
 
 # From Catalyst console -> QuickML -> your pipeline's published endpoint.
-ENDPOINT_KEY = "7a4ac9fe34a3f539f1b92d4d0a83450911cc29dd4e27994ed6f7de6807b8e6b5407e479b5598aa09425c63ea67ee1beb"
+ENDPOINT_KEY = ""
 import os
-os.environ['X_ZOHO_CATALYST_ORG_ID'] = os.getenv('X_ZOHO_CATALYST_ORG_ID') or '60078178877'
+os.environ['X_ZOHO_CATALYST_ORG_ID'] = os.getenv('X_ZOHO_CATALYST_ORG_ID') 
 
 def _head_for_subhead(app) -> dict[int, int]:
     return {r["CrimeSubHeadID"]: r["CrimeHeadID"]
