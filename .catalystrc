@@ -1,0 +1,30 @@
+{
+  "defaults": {
+    "project": 1,
+    "env": 1
+  },
+  "actives": {
+    "project": 1,
+    "env": 1
+  },
+  "projects": [
+    {
+      "idx": 1,
+      "id": "53135000000016010",
+      "name": "Dual-Intelligence",
+      "domain": {
+        "id": "50043995567",
+        "name": "dual-intelligence-60078178877.development"
+      },
+      "timezone": "Asia/Kolkata",
+      "env": [
+        {
+          "idx": 1,
+          "id": "60078178877",
+          "name": "Development",
+          "type": 3
+        }
+      ]
+    }
+  ]
+}

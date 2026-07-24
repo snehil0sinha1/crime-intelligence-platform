@@ -1,0 +1,43 @@
+{
+  "test_event_cache_put": {
+    "rule_id": "523532883043123566",
+    "target_id": "55287281",
+    "version": 1,
+    "attempt": 1,
+    "account": {
+      "org_id": "60078178877",
+      "project": {
+        "environment": "Development",
+        "name": "Dual-Intelligence",
+        "id": "53135000000016010"
+      }
+    },
+    "events": [
+      {
+        "data": {
+          "cache_name": "aac17cd5",
+          "cache_value": "7fe6b8a758",
+          "project_details": {
+            "project_name": "Dual-Intelligence",
+            "id": "53135000000016010",
+            "project_type": "Live"
+          },
+          "segment_details": {
+            "segment_name": "Default",
+            "id": "53135000000016028"
+          },
+          "expiry_in_hours": 13,
+          "expires_in": "Jul 16, 2026 01:13 AM",
+          "ttl_in_milliseconds": "46800000"
+        },
+        "id": "29ad28ff-545a-727b-987f-4a229cd9490",
+        "time_in_ms": "1784097813398",
+        "source": "publisher_id:74983011667458694/service:cloudscalecache/account:22950357",
+        "event_config": {
+          "api_name": "cache_item_created",
+          "id": "24868229925685359"
+        }
+      }
+    ]
+  }
+}

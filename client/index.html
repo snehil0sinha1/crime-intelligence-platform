@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Karnataka State Police crime intelligence console with live case trends, hotspot mapping, trend alerts, and network tracing.">
+<title>KSP Command · Crime Intelligence</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 28 7v9c0 8-5.2 13-12 14C9.2 29 4 24 4 16V7Z' fill='%23111826' stroke='%2322d3ee' stroke-width='1.5'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%2322d3ee'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/vis-network@9/dist/vis-network.min.js"></script>
+<script src="https://static.zohocdn.com/catalyst/sdk/js/4.0.0/catalystWebSDK.js"></script>
+<script src="/__catalyst/sdk/init.js"></script>
+<style>
+:root{
+  --bg:#080b12;
+  --panel:#111826;
+  --panel-2:#0d131e;
+  --border:rgba(148,163,184,.14);
+  --border-strong:rgba(148,163,184,.26);
+  --ink:#e7ecf5;
+  --ink-dim:#8492a6;
+  --ink-faint:#57647a;
+  --cyan:#22d3ee;
+  --cyan-dim:rgba(34,211,238,.14);
+  --amber:#f5a524;
+  --amber-dim:rgba(245,165,36,.14);
+  --red:#ef4444;
+  --red-dim:rgba(239,68,68,.16);
+  --green:#34d399;
+  --font-display:'Barlow Condensed',sans-serif;
+  --font-body:'Inter',sans-serif;
+  --font-mono:'IBM Plex Mono',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--font-body);
+  background:
+    linear-gradient(rgba(8,11,18,.97),rgba(8,11,18,.97)),
+    repeating-linear-gradient(0deg,rgba(148,163,184,.035) 0 1px,transparent 1px 42px),
+    repeating-linear-gradient(90deg,rgba(148,163,184,.035) 0 1px,transparent 1px 42px);
+  background-color:var(--bg);
+  color:var(--ink);
+  line-height:1.5;
+}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:4px}
+.mono{font-family:var(--font-mono)}
+.eyebrow{
+  font-family:var(--font-mono);
+  font-size:11px;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--ink-dim);
+}
+
+/* Sidebar / console rail */
+.sidebar{
+  position:fixed;width:236px;top:0;bottom:0;left:0;
+  background:var(--panel-2);
+  border-right:1px solid var(--border);
+  padding:26px 18px;
+  display:flex;flex-direction:column;
+  z-index:20;
+}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:36px}
+.brand svg{flex:none}
+.brand-text{font-family:var(--font-display);font-weight:700;font-size:20px;letter-spacing:.02em;line-height:1.05}
+.brand-text small{display:block;font-family:var(--font-mono);font-weight:400;font-size:9.5px;letter-spacing:.16em;color:var(--ink-dim);margin-top:3px}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav-link{
+  display:flex;align-items:center;gap:10px;
+  padding:11px 12px;border-radius:8px;
+  text-decoration:none;color:var(--ink-dim);
+  font-size:14px;font-weight:500;
+  border-left:2px solid transparent;
+  transition:background .15s,color .15s;
+}
+.nav-link .ch{font-family:var(--font-mono);font-size:10px;color:var(--ink-faint)}
+.nav-link:hover{background:rgba(148,163,184,.06);color:var(--ink)}
+.nav-link.active{color:var(--cyan);background:var(--cyan-dim);border-left-color:var(--cyan)}
+.nav-link.active .ch{color:var(--cyan)}
+.rail-spacer{flex:1}
+.link-status{
+  border-top:1px solid var(--border);
+  padding-top:16px;
+  font-family:var(--font-mono);
+  font-size:11px;
+}
+.link-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.link-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.link-dot--pending{background:var(--ink-faint)}
+.link-dot--ok{background:var(--green);box-shadow:0 0 0 3px rgba(52,211,153,.18)}
+.link-dot--warn{background:var(--amber);box-shadow:0 0 0 3px rgba(245,165,36,.18)}
+.link-dot--down{background:var(--red);box-shadow:0 0 0 3px rgba(239,68,68,.18)}
+@media(prefers-reduced-motion:no-preference){
+  .link-dot--ok{animation:pulse-dot 2.4s ease-in-out infinite}
+}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.45}}
+.link-label{color:var(--ink-dim);letter-spacing:.03em}
+.link-sync{color:var(--ink-faint);font-size:10px}
+
+/* Main */
+.main{margin-left:236px;padding:28px 32px 60px}
+.topbar{
+  display:flex;justify-content:space-between;align-items:flex-end;
+  gap:20px;margin-bottom:28px;flex-wrap:wrap;
+}
+.topbar h1{font-family:var(--font-display);font-weight:700;font-size:32px;letter-spacing:.01em}
+.topbar .sub{font-family:var(--font-mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim);margin-top:4px}
+.topbar-right{display:flex;align-items:center;gap:16px}
+.clock{font-family:var(--font-mono);font-size:13px;color:var(--ink-dim);text-align:right}
+.clock .date{display:block;font-size:10px;color:var(--ink-faint);letter-spacing:.08em}
+.badge{
+  padding:9px 16px;border-radius:30px;font-size:12px;font-weight:600;
+  font-family:var(--font-mono);letter-spacing:.04em;white-space:nowrap;
+  border:1px solid transparent;
+}
+.badge--calm{background:rgba(148,163,184,.1);color:var(--ink-dim);border-color:var(--border)}
+.badge--warn{background:var(--amber-dim);color:var(--amber);border-color:rgba(245,165,36,.3)}
+.badge--crit{background:var(--red-dim);color:var(--red);border-color:rgba(239,68,68,.35)}
+@media(prefers-reduced-motion:no-preference){
+  .badge--crit{animation:pulse-badge 1.8s ease-in-out infinite}
+}
+@keyframes pulse-badge{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.25)}50%{box-shadow:0 0 0 6px rgba(239,68,68,0)}}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:26px}
+.card{
+  background:var(--panel);border:1px solid var(--border);border-radius:14px;
+  padding:18px 20px;
+}
+.card .eyebrow{margin-bottom:10px}
+.card .metric{font-family:var(--font-mono);font-size:32px;font-weight:600;color:var(--ink);line-height:1}
+.card .metric.accent-cyan{color:var(--cyan)}
+.card .metric.accent-amber{color:var(--amber)}
+.card .caption{font-size:12px;color:var(--ink-faint);margin-top:8px}
+
+section.panel{scroll-margin-top:24px;margin-bottom:22px}
+.section{
+  background:var(--panel);border:1px solid var(--border);border-radius:16px;
+  padding:22px;
+}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.section-head h3{font-family:var(--font-display);font-weight:600;font-size:19px;letter-spacing:.01em}
+.section-head .status{font-family:var(--font-mono);font-size:11px;color:var(--ink-faint)}
+.grid{display:grid;grid-template-columns:2fr 1fr;gap:18px}
+
+canvas{max-height:300px!important}
+
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 8px;border-bottom:1px solid var(--border);text-align:left;font-size:13.5px}
+th{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-dim);font-weight:500}
+td.mono{font-family:var(--font-mono)}
+.empty-row{color:var(--ink-faint);font-style:normal;padding:22px 8px;text-align:center;font-size:13px}
+
+.chip{
+  display:inline-block;padding:3px 10px;border-radius:20px;
+  font-family:var(--font-mono);font-size:10.5px;letter-spacing:.05em;font-weight:600;
+}
+.rank{
+    width:50px;
+    text-align:center;
+    font-size:18px;
+    font-weight:700;
+}
+
+.progress{
+    width:120px;
+    height:8px;
+    background:#1d2735;
+    border-radius:20px;
+    overflow:hidden;
+    margin-top:4px;
+}
+
+.progress-fill{
+    height:100%;
+    background:#22d3ee;
+    border-radius:20px;
+}
+
+.action-pill{
+    display:inline-block;
+    padding:6px 12px;
+    border-radius:20px;
+    font-size:11px;
+    font-weight:600;
+    background:#1f2937;
+    color:#cbd5e1;
+}
+
+tr.top-prediction{
+    background:rgba(34,211,238,.05);
+}
+.sev-elevated{background:var(--cyan-dim);color:var(--cyan)}
+.sev-high{background:var(--amber-dim);color:var(--amber)}
+.sev-critical{background:var(--red-dim);color:var(--red)}
+
+.control-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+label.field-label{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-dim)}
+select,input,button{
+  padding:9px 12px;border-radius:8px;border:1px solid var(--border-strong);
+  background:var(--panel-2);color:var(--ink);font-family:var(--font-body);font-size:13.5px;
+}
+input::placeholder{color:var(--ink-faint)}
+button{background:var(--cyan);color:#04121a;font-weight:600;cursor:pointer;border:none}
+button:hover{filter:brightness(1.08)}
+button:active{filter:brightness(.95)}
+
+.map-wrap{position:relative}
+#map{height:400px;border-radius:12px;border:1px solid var(--border);z-index:1}
+.radar-sweep{
+  position:absolute;inset:0;border-radius:12px;overflow:hidden;pointer-events:none;z-index:400;
+}
+.radar-sweep::after{
+  content:"";position:absolute;inset:-20%;
+  background:conic-gradient(from 0deg, rgba(34,211,238,.16), transparent 22%);
+  transform-origin:center;
+}
+@media(prefers-reduced-motion:no-preference){
+  .radar-sweep::after{animation:sweep 5s linear infinite}
+}
+@keyframes sweep{to{transform:rotate(360deg)}}
+.legend-row{display:flex;gap:18px;margin-top:14px;flex-wrap:wrap}
+.legend-item{display:flex;align-items:center;gap:7px;font-family:var(--font-mono);font-size:11px;color:var(--ink-dim)}
+.legend-dot{width:10px;height:10px;border-radius:50%}
+.panel-empty{
+  padding:34px 12px;text-align:center;color:var(--ink-faint);font-family:var(--font-mono);
+  font-size:12.5px;letter-spacing:.03em;
+}
+
+#networkGraph{height:380px;border-radius:12px;border:1px solid var(--border);background:var(--panel-2)}
+
+footer{
+  margin-top:8px;padding:18px 4px 0;
+  font-family:var(--font-mono);font-size:11px;color:var(--ink-faint);
+  border-top:1px solid var(--border);
+}
+
+@media(max-width:900px){
+  .sidebar{position:relative;width:100%;height:auto;flex-direction:row;align-items:center;padding:14px 16px;overflow-x:auto}
+  .brand{margin-bottom:0}
+  .nav{flex-direction:row;margin-left:18px}
+  .rail-spacer{display:none}
+  .link-status{display:none}
+  .main{margin-left:0;padding:20px}
+  .grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<nav class="sidebar" aria-label="Console navigation">
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 32 32" fill="none"><path d="M16 2 28 7v9c0 8-5.2 13-12 14C9.2 29 4 24 4 16V7Z" fill="#0d131e" stroke="#22d3ee" stroke-width="1.5"/><circle cx="16" cy="16" r="3.4" fill="#22d3ee"/></svg>
+    <div class="brand-text">KSP Command<small>Crime Intelligence</small></div>
+  </div>
+  <div class="nav">
+    <a class="nav-link active" href="#overview"><span class="ch">01</span>Dashboard</a>
+    <a class="nav-link" href="#hotspots"><span class="ch">02</span>Hotspots</a>
+    <a class="nav-link" href="#alerts"><span class="ch">03</span>Alerts</a>
+    <a class="nav-link" href="#network"><span class="ch">04</span>Network</a>
+    <a class="nav-link" href="#validation"><span class="ch">05</span>Validation</a>
+    <a class="nav-link" href="#forecast">
+      <span class="ch">06</span>
+      AI Forecast
+    </a>
+  </div>
+  <div class="rail-spacer"></div>
+  <div class="link-status">
+    <div class="link-row"><span class="link-dot link-dot--pending" id="linkDot"></span><span class="link-label" id="linkLabel">CONNECTING…</span></div>
+    <div class="link-sync" id="linkSync">last sync pending</div>
+  </div>
+</nav>
+
+<main class="main">
+  <div class="topbar">
+    <div>
+      <h1>Karnataka Crime Intelligence Platform</h1>
+      <div class="sub">AI-assisted district command console</div>
+    </div>
+    <div class="topbar-right">
+      <div class="clock"><span id="clock" class="mono">00:00:00</span><span class="date" id="clockDate"></span></div>
+      <div class="badge badge--calm" id="alertBadge">CONNECTING…</div>
+            <button id="logoutBtn"
+            style="background:#ef4444;color:white">
+                Logout
+            </button>
+    </div>
+  </div>
+
+  <section id="overview" class="panel">
+    <div class="cards">
+      <div class="card">
+        <div class="eyebrow">Total Cases</div>
+        <div class="metric" id="metricCases">0</div>
+        <div class="caption">All districts, all time</div>
+      </div>
+      <div class="card">
+        <div class="eyebrow">Hotspot Cells</div>
+        <div class="metric accent-amber" id="metricHotspots">0</div>
+        <div class="caption">Current band selection</div>
+      </div>
+      <div class="card">
+        <div class="eyebrow">Trend Alerts</div>
+        <div class="metric accent-amber" id="metricAlerts">0</div>
+        <div class="caption">Z ≥ 2.5 vs. calendar baseline</div>
+      </div>
+      <div class="card">
+        <div class="eyebrow">Signals Tracked</div>
+        <div class="metric accent-cyan" id="metricSignals">0</div>
+        <div class="caption">Ground-truth validation set</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        <h3>Crime Trend</h3>
+        <span class="status eyebrow" id="trendStatus">LOADING…</span>
+      </div>
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
+        <label class="eyebrow" for="districtSelect">District</label>
+        <select id="districtSelect"><option value="">All districts</option></select>
+        <label class="eyebrow" for="headSelect">Crime group</label>
+        <select id="headSelect"><option value="">All (split by group)</option></select>
+      </div>
+      <canvas id="trend" role="img" aria-label="Monthly case count trend"></canvas>
+    </div>
+  </section>
+
+  <section id="alerts" class="panel section">
+    <div class="section-head">
+      <h3>Active Alerts</h3>
+      <span class="status eyebrow" id="alertsStatus">LOADING…</span>
+    </div>
+    <table>
+      <thead><tr><th>District</th><th>Crime type</th><th>Week</th><th>Observed / Expected</th><th>Z-score</th><th>Calendar</th><th>Severity</th></tr></thead>
+      <tbody id="alertsBody"><tr><td colspan="7" class="empty-row">LOADING…</td></tr></tbody>
+    </table>
+  </section>
+
+  <section id="hotspots" class="panel section">
+    <div class="section-head">
+      <h3>Crime Hotspots</h3>
+      <span class="status eyebrow" id="hotspotStatus">LOADING…</span>
+    </div>
+    <div class="control-row" style="margin-bottom:14px">
+      <label class="field-label" for="bandSelect">Hour band</label>
+      <select id="bandSelect">
+        <option value="0">Night · 00-06</option>
+        <option value="1">Morning · 06-12</option>
+        <option value="2">Day · 12-18</option>
+        <option value="3" selected>Evening · 18-24</option>
+      </select>
+    </div>
+    <div class="map-wrap">
+      <div id="map" aria-label="Map of decoded crime hotspot cells across Karnataka"></div>
+      <div class="radar-sweep" aria-hidden="true"></div>
+    </div>
+    <div class="panel-empty" id="hotspotEmpty" hidden>NO HOTSPOT CELLS FOR THIS BAND.</div>
+    <div class="legend-row">
+      <div class="legend-item"><span class="legend-dot" style="background:#22d3ee"></span>Elevated</div>
+      <div class="legend-item"><span class="legend-dot" style="background:#f5a524"></span>High</div>
+      <div class="legend-item"><span class="legend-dot" style="background:#ef4444"></span>Critical</div>
+      <div class="legend-item">Marker size ∝ |Z-score| · position decoded from GeohashCell</div>
+    </div>
+  </section>
+
+  <section id="network" class="panel">
+    <div class="grid">
+      <div class="section">
+        <div class="section-head">
+          <h3>Criminal Network</h3>
+          <span class="status eyebrow" id="networkStatus"></span>
+        </div>
+        <div class="control-row" style="margin-bottom:14px">
+          <div>
+            <label class="field-label" for="hashInput">Person hash</label><br>
+            <input id="hashInput" placeholder="e.g. 7f3a9c…" style="min-width:220px;margin-top:6px">
+          </div>
+              <div style="display:flex;gap:10px;align-self:flex-end">
+                <button id="searchBtn">Trace</button>
+                <button id="resolveBtn">Resolve Identity</button>
+            </div>
+        </div>
+        <div id="networkGraph"></div>
+        <div class="caption" id="networkMeta" style="margin-top:10px"></div>
+            <div id="resolvePanel" class="section" style="margin-top:15px;display:none">
+                <div class="section-head">
+                    <h3>Resolved Identity</h3>
+                    <button id="toggleCasesBtn">View All Cases</button>
+                </div>
+
+                <table>
+                    <tbody id="identityBody"></tbody>
+                </table>
+
+                <div id="casesContainer" style="display:none;margin-top:20px">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Age</th>
+                                <th>Gender</th>
+                                <th>Case ID</th>
+                            </tr>
+                        </thead>
+                        <tbody id="casesBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        <div class="panel-empty" id="networkEmpty">ENTER A PERSON HASH TO TRACE CONNECTIONS.</div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <h3 id="validation-label">Ground Truth Validation</h3>
+        </div>
+        <table id="validation">
+          <thead><tr><th>Signal</th><th>Planted</th><th>Detected</th><th>Recall</th></tr></thead>
+          <tbody id="scoreBody"><tr><td colspan="4" class="empty-row">LOADING…</td></tr></tbody>
+        </table>
+        <div class="caption" id="recallSummary" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </section>
+  <section id="forecast" class="panel section">
+<div class="section-head">
+  <h3>AI Crime Forecast (Next 30 Days)</h3>
+  <span class="status eyebrow" id="forecastStatus">
+    LOADING...
+  </span>
+</div>
+<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:16px">
+  <label class="eyebrow" for="riskStation">Police station</label>
+  <input id="riskStation" placeholder="ID or name, e.g. 227 or Mysuru" style="min-width:250px">
+  <label class="eyebrow" for="riskHead">Crime group</label>
+  <select id="riskHead"><option value="">All groups</option></select>
+  <label class="eyebrow" for="riskTier">Risk tier</label>
+  <select id="riskTier">
+    <option value="">All tiers</option>
+    <option value="high">High</option>
+    <option value="medium">Medium</option>
+    <option value="low">Low</option>
+  </select>
+  <button id="riskClear" class="ghost">Clear</button>
+</div>
+<div class="cards">
+
+  <div class="card">
+    <div class="eyebrow">Predictions Generated</div>
+    <div class="metric accent-cyan" id="metricPredictions">0</div>
+    <div class="caption">Police Station × Crime Head combinations</div>
+  </div>
+
+  <div class="card">
+    <div class="eyebrow">High Risk Stations</div>
+    <div class="metric" id="metricHigh">0</div>
+    <div class="caption">Require immediate attention</div>
+  </div>
+
+  <div class="card">
+    <div class="eyebrow">Mean risk score</div>
+    <div class="metric accent-amber" id="metricAvgConfidence">0%</div>
+    <div class="caption">Across all predictions</div>
+  </div>
+
+  <div class="card">
+    <div class="eyebrow">Peak risk score</div>
+    <div class="metric" id="metricMaxConfidence">0%</div>
+    <div class="caption">Highest scoring station and group</div>
+  </div>
+
+</div>
+
+<table>
+
+  <thead>
+
+<tr>
+
+<th>Rank</th>
+
+<th>Police station</th>
+
+<th>District</th>
+
+<th>Crime group</th>
+
+<th>AI risk</th>
+
+<th>Risk score</th>
+
+<th>Recommended action</th>
+
+</tr>
+
+</thead>
+
+  <tbody id="forecastBody">
+
+    <tr>
+
+      <td colspan="7" class="empty-row">
+        LOADING...
+      </td>
+
+    </tr>
+
+  </tbody>
+
+</table>
+
+</section>
+
+<footer>
+  KSP Crime Intelligence Console · data served from the /server/api layer · <span id="footerSync">not yet synced</span>
+</footer>
+</main>
+
+<script>
+const API = "https://dual-intelligence-60078178877.development.catalystserverless.in/server/api";
+const el = (id) => document.getElementById(id);
+
+/* utilities */
+function fmtInt(n){ return Number(n || 0).toLocaleString('en-IN'); }
+
+async function fetchJSON(path){
+  const res = await fetch(API + path);
+  if (!res.ok) throw new Error(path + ' -> HTTP ' + res.status);
+  return res.json();
+}
+
+/* Two different z-scores live in this app and they are NOT comparable:
+   - trend alerts  : temporal, calendar-adjusted, fires at z >= 2.5 (range ~2.5-5)
+   - hotspot cells : spatial vs peer cells, fires at z >= 3   (range ~3-15)
+   A single scale made every alert read ELEVATED, so they are calibrated apart. */
+function severity(z){                       // trend alerts
+  const az = Math.abs(Number(z) || 0);
+  if (az >= 4)   return { label: 'CRITICAL', cls: 'sev-critical' };
+  if (az >= 3)   return { label: 'HIGH',     cls: 'sev-high' };
+  return           { label: 'ELEVATED', cls: 'sev-elevated' };
+}
+function hotspotSeverity(z){                // spatial hotspot cells
+  const az = Math.abs(Number(z) || 0);
+  if (az >= 8)   return { label: 'CRITICAL', cls: 'sev-critical' };
+  if (az >= 5)   return { label: 'HIGH',     cls: 'sev-high' };
+  return           { label: 'ELEVATED', cls: 'sev-elevated' };
+}
+function severityColor(cls){
+  return cls === 'sev-critical' ? '#ef4444' : cls === 'sev-high' ? '#f5a524' : '#22d3ee';
+}
+
+/* Standard geohash decode, mirrors the encoder in common/geo.py
+   (even bit = longitude split, odd bit = latitude split). */
+function decodeGeohash(hash){
+  const BASE32 = "0123456789bcdefghjkmnpqrstuvwxyz";
+  if (!hash) return null;
+  let evenBit = true, latMin = -90, latMax = 90, lonMin = -180, lonMax = 180;
+  for (const c of String(hash).toLowerCase()){
+    const idx = BASE32.indexOf(c);
+    if (idx === -1) return null;
+    for (let n = 4; n >= 0; n--){
+      const bit = (idx >> n) & 1;
+      if (evenBit){
+        const mid = (lonMin + lonMax) / 2;
+        if (bit) lonMin = mid; else lonMax = mid;
+      } else {
+        const mid = (latMin + latMax) / 2;
+        if (bit) latMin = mid; else latMax = mid;
+      }
+      evenBit = !evenBit;
+    }
+  }
+  return { lat: (latMin + latMax) / 2, lon: (lonMin + lonMax) / 2 };
+}
+
+/* console status / clock */
+function setLink(status, label){
+  const dot = el('linkDot');
+  dot.className = 'link-dot link-dot--' + status;
+  el('linkLabel').textContent = label;
+  const now = new Date().toLocaleTimeString('en-IN', { hour12: false });
+  el('linkSync').textContent = 'last sync ' + now;
+  el('footerSync').textContent = 'last synced ' + now;
+}
+
+el("logoutBtn").addEventListener("click", async () => {
+
+    if (!confirm("Logout from the Crime Intelligence Platform?"))
+        return;
+
+    window.location.href =
+        "https://accounts.zoho.in/logout";
+
+});
+
+function tickClock(){
+  const now = new Date();
+  el('clock').textContent = now.toLocaleTimeString('en-IN', { hour12: false });
+  el('clockDate').textContent = now.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+}
+tickClock();
+setInterval(tickClock, 1000);
+
+/* active section highlight */
+(function initNavObserver(){
+  const links = document.querySelectorAll('.nav-link');
+  const sections = ['overview','hotspots','alerts','network'].map(id => document.getElementById(id)).filter(Boolean);
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting){
+        links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+      }
+    });
+  }, { rootMargin: '-35% 0px -55% 0px' });
+  sections.forEach(s => obs.observe(s));
+})();
+
+/* alert badge + table */
+function renderAlertBadge(count){
+  const badge = el('alertBadge');
+  badge.classList.remove('badge--calm','badge--warn','badge--crit');
+  if (count === 0){ badge.classList.add('badge--calm'); badge.textContent = 'NO ACTIVE ALERTS'; }
+  else if (count < 5){ badge.classList.add('badge--warn'); badge.textContent = count + ' ACTIVE ALERT' + (count > 1 ? 'S' : ''); }
+  else { badge.classList.add('badge--crit'); badge.textContent = count + ' ACTIVE ALERTS'; }
+}
+
+function renderAlertsTable(alerts){
+  const tbody = el('alertsBody');
+  tbody.innerHTML = '';
+  if (!alerts.length){
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-row">NO ACTIVE ALERTS. Trend baselines are within normal range.</td></tr>';
+    return;
+  }
+  alerts.slice()
+    .sort((a, b) => Math.abs(Number(b.Zscore) || 0) - Math.abs(Number(a.Zscore) || 0))
+    .forEach(a => {
+      const z = Number(a.Zscore) || 0;
+      const sev = severity(z);
+      const obs = a.Observed ?? 'n/a', exp = a.Expected ?? 'n/a';
+      const flags = (a.CalendarFlags && a.CalendarFlags !== 'none')
+        ? '<span class="chip">' + String(a.CalendarFlags).toUpperCase() + '</span>'
+        : '<span class="mono" style="opacity:.45">baseline</span>';
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>' + (a.DistrictName || a.DistrictID) + '</td>' +
+        '<td>' + (a.CrimeHeadName || a.CrimeSubHeadID) + '</td>' +
+        '<td class="mono">' + (a.WeekStart || 'n/a') + '</td>' +
+        '<td class="mono"><strong>' + obs + '</strong> vs ' + exp + '</td>' +
+        '<td class="mono">' + z.toFixed(2) + '</td>' +
+        '<td>' + flags + '</td>' +
+        '<td><span class="chip ' + sev.cls + '">' + sev.label + '</span></td>';
+      tbody.appendChild(tr);
+    });
+}
+
+/* trend chart */
+const SERIES_COLORS = ['#22d3ee','#f5a524','#ef4444','#a78bfa','#34d399','#f472b6','#94a3b8'];
+let trendChart;
+function renderTrendChart(labels, series){
+  /* series: [{name, data:[]}]. Splitting by crime group is the point: the
+     all-crime total is a flat spiky line, while the group split shows the
+     structural story (cyber rising, vehicle theft falling). */
+  const ctx = el('trend');
+  const gridColor = 'rgba(148,163,184,.12)';
+  const tickColor = '#8492a6';
+  if (trendChart) trendChart.destroy();
+  trendChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: series.map((sr, i) => ({
+        label: sr.name,
+        data: sr.data,
+        fill: series.length === 1,
+        borderColor: SERIES_COLORS[i % SERIES_COLORS.length],
+        backgroundColor: series.length === 1 ? 'rgba(34,211,238,.14)'
+                                             : SERIES_COLORS[i % SERIES_COLORS.length],
+        pointRadius: 0,
+        borderWidth: 2,
+        tension: .35,
+      }))
+    },
+    options: {
+      responsive: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: series.length > 1,
+                  labels: { color: tickColor, boxWidth: 10, font: { family: 'IBM Plex Mono', size: 10.5 } } }
+      },
+      scales: {
+        x: { ticks: { color: tickColor, font: { family: 'IBM Plex Mono', size: 10.5 }, maxTicksLimit: 14 }, grid: { color: gridColor } },
+        y: { ticks: { color: tickColor, font: { family: 'IBM Plex Mono', size: 10.5 } }, grid: { color: gridColor }, beginAtZero: true },
+      }
+    }
+  });
+}
+
+/* hotspot map */
+let map, hotspotLayer;
+function initMap(){
+  map = L.map('map', { scrollWheelZoom: false }).setView([15.3, 75.7], 7);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+    subdomains: 'abcd',
+    maxZoom: 19,
+  }).addTo(map);
+  hotspotLayer = L.layerGroup().addTo(map);
+}
+
+function renderHotspots(rows){
+  /* One marker PER CELL, not per (cell x crime type) row. Plotting every row
+     stacked concentric circles on the same coordinates, so "524 plotted" looked
+     like eight dots. Crime types for a cell are merged into its popup. */
+  hotspotLayer.clearLayers();
+  const cells = new Map();
+  rows.forEach(h => {
+    const key = h.GeohashCell;
+    if (!key) return;
+    const z = Number(h.Zscore) || 0;
+    let c = cells.get(key);
+    if (!c){
+      const pos = decodeGeohash(key);
+      if (!pos) return;
+      c = { pos, maxZ: z, cases: 0, expected: 0, types: [], window: h.PatrolWindow };
+      cells.set(key, c);
+    }
+    c.maxZ = Math.max(c.maxZ, z);
+    c.cases += Number(h.RecentCount) || 0;
+    c.expected += Number(h.Expected) || 0;
+    c.types.push((h.CrimeTypeName || h.CrimeSubHeadID) + ' (z ' + z.toFixed(1) + ')');
+  });
+
+  const positions = [];
+  cells.forEach(c => {
+    const sev = hotspotSeverity(c.maxZ);
+    const color = severityColor(sev.cls);
+    const popup = '<strong>' + sev.label + ' · peak z ' + c.maxZ.toFixed(2) + '</strong>' +
+      '<br>' + c.cases + ' cases vs ' + c.expected.toFixed(1) + ' expected' +
+      (c.window ? '<br>Patrol window ' + c.window : '') +
+      '<br><span style="opacity:.75">' + c.types.slice(0, 5).join('<br>') +
+      (c.types.length > 5 ? '<br>+' + (c.types.length - 5) + ' more' : '') + '</span>';
+    L.circleMarker([c.pos.lat, c.pos.lon], {
+      radius: Math.min(5 + Math.abs(c.maxZ) * 1.1, 16),
+      color, fillColor: color, fillOpacity: .45, weight: 1.5,
+    }).bindPopup(popup).addTo(hotspotLayer);
+    positions.push([c.pos.lat, c.pos.lon]);
+  });
+
+  // Frame Karnataka, not the whole Deccan.
+  if (positions.length) map.fitBounds(L.latLngBounds(positions), { padding: [24, 24], maxZoom: 9 });
+  el('hotspotEmpty').hidden = rows.length > 0;
+  return cells.size;
+}
+
+async function loadHotspots(band){
+  el('hotspotStatus').textContent = 'SCANNING…';
+  const res = await fetchJSON('/hotspots?band=' + band);
+  const rows = res.data || [];
+  el('metricHotspots').textContent = fmtInt(rows.length);
+  const plotted = renderHotspots(rows);
+  el('hotspotStatus').textContent = rows.length + ' ROW(S) · ' + plotted + ' CELL(S) PLOTTED';
+}
+
+/* overview: stats + alerts */
+let LOOKUPS = { districts: [], heads: [], subheads: [], stations: [] };
+let SUBHEAD_TO_HEAD = {};   // subHeadId -> {name, headName}
+let STATIONS = {};          // unitId  -> {id, name, district_id}
+
+async function loadLookups(){
+  const lk = await fetchJSON('/lookups');
+  LOOKUPS = lk;
+  const headName = {};
+  (lk.heads || []).forEach(h => { headName[h.id] = h.name; });
+  (lk.subheads || []).forEach(sh => {
+    SUBHEAD_TO_HEAD[sh.id] = { name: sh.name, headName: headName[sh.head_id] || 'Other' };
+  });
+  const ds = el('districtSelect');
+  (lk.districts || []).forEach(d => {
+    const o = document.createElement('option'); o.value = d.id; o.textContent = d.name; ds.appendChild(o);
+  });
+  const hs = el('headSelect');
+  (lk.heads || []).forEach(h => {
+    const o = document.createElement('option'); o.value = h.name; o.textContent = h.name; hs.appendChild(o);
+  });
+
+  /* Station map for the forecast table. Requires the Unit dimension to be
+     loaded in Data Store; if it is not, labels fall back to "PS-<id>" and
+     search by ID still works. */
+  STATIONS = {};
+  (lk.stations || []).forEach(st => { STATIONS[Number(st.id)] = st; });
+
+  const rh = el('riskHead');
+  (lk.heads || []).forEach(h => {
+    const o = document.createElement('option'); o.value = h.id; o.textContent = h.name; rh.appendChild(o);
+  });
+}
+
+async function loadOverview(){
+  el('trendStatus').textContent = 'LOADING…';
+  el('alertsStatus').textContent = 'LOADING…';
+
+  const districtId = el('districtSelect') ? el('districtSelect').value : '';
+  const groupPick  = el('headSelect') ? el('headSelect').value : '';
+  const statsPath  = '/stats' + (districtId ? '?district=' + encodeURIComponent(districtId) : '');
+
+  const [statsRes, alertsRes] = await Promise.all([fetchJSON(statsPath), fetchJSON('/alerts')]);
+  const stats = statsRes.data || [];
+  const alerts = alertsRes.data || [];
+
+  /* Build month x crime-group matrix */
+  let totalCases = 0;
+  const months = new Set();
+  const byGroup = {};                       // groupName -> {month: count}
+  stats.forEach(s2 => {
+    const n = Number(s2.CaseCount) || 0;
+    totalCases += n;
+    const month = s2.CrimeMonth;
+    if (!month) return;
+    months.add(month);
+    const meta = SUBHEAD_TO_HEAD[Number(s2.CrimeSubHeadID)] || { headName: 'Other' };
+    if (groupPick && meta.headName !== groupPick) return;
+    (byGroup[meta.headName] = byGroup[meta.headName] || {})[month] =
+      (byGroup[meta.headName][month] || 0) + n;
+  });
+
+  el('metricCases').textContent = fmtInt(totalCases);
+  const dName = districtId
+    ? (LOOKUPS.districts.find(d => String(d.id) === String(districtId)) || {}).name
+    : null;
+  const caption = document.querySelector('#overview .card .caption');
+  if (caption) caption.textContent = (dName || 'All districts') + ', all time';
+
+  const sortedMonths = [...months].sort();
+  let series = Object.keys(byGroup)
+    .map(g => ({ name: g, total: Object.values(byGroup[g]).reduce((a, b) => a + b, 0),
+                 data: sortedMonths.map(m => byGroup[g][m] || 0) }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 7);
+  if (!series.length) series = [{ name: 'Cases', data: sortedMonths.map(() => 0) }];
+  renderTrendChart(sortedMonths, series);
+  el('trendStatus').textContent = sortedMonths.length + ' MONTH(S) · ' +
+    (groupPick ? groupPick.toUpperCase() : series.length + ' CRIME GROUPS');
+
+  el('metricAlerts').textContent = fmtInt(alerts.length);
+  renderAlertBadge(alerts.length);
+  renderAlertsTable(alerts);
+  el('alertsStatus').textContent = alerts.length + ' ROW(S)';
+}
+
+/* validation */
+async function loadValidation(){
+  const res = await fetchJSON('/scorecard');
+  const rows = res.data || [];
+  el('metricSignals').textContent = fmtInt(rows.length);
+  const tbody = el('scoreBody');
+  tbody.innerHTML = '';
+  if (!rows.length){
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-row">NO VALIDATION SIGNALS RECORDED YET.</td></tr>';
+    el('recallSummary').textContent = '';
+    return;
+  }
+  let planted = 0, detected = 0;
+  rows.forEach(s2 => {
+    /* Planted is the whole point: "detected 23" says nothing, "23 of 54" is the claim.
+       Column name tolerated either way (Signal was renamed VSignal in the table). */
+    const p = Number(s2.Planted ?? s2.VPlanted ?? 0);
+    const d = Number(s2.Detected ?? 0);
+    planted += p; detected += d;
+    const pct = p > 0 ? Math.round((d / p) * 100) : null;
+    const cls = pct === null ? '' : pct >= 90 ? 'sev-elevated' : pct >= 60 ? 'sev-high' : 'sev-critical';
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td>' + (s2.VSignal || s2.Signal || 'n/a') + '</td>' +
+      '<td class="mono">' + (p || 'n/a') + '</td>' +
+      '<td class="mono">' + d + '</td>' +
+      '<td>' + (pct === null ? 'n/a' : '<span class="chip ' + cls + '">' + pct + '%</span>') + '</td>';
+    tbody.appendChild(tr);
+  });
+  el('recallSummary').textContent = planted
+    ? 'Overall recall ' + detected + ' / ' + planted + ' planted signals (' +
+      Math.round((detected / planted) * 100) + '%). The platform runs blind: the ' +
+      'generation manifest is never loaded into the Data Store.'
+    : '';
+}
+
+/* network */
+async function loadNetwork(){
+  const h = el('hashInput').value.trim();
+  const emptyEl = el('networkEmpty');
+  if (!h){
+    emptyEl.textContent = 'ENTER A PERSON HASH TO TRACE CONNECTIONS.';
+    emptyEl.hidden = false;
+    el('networkGraph').style.display = 'none';
+    return;
+  }
+  el('networkStatus').textContent = 'TRACING…';
+  try {
+    const res = await fetchJSON('/network?hash=' + encodeURIComponent(h));
+    /* Colour by CommunityID (union-find output already in PersonStats). This is
+       what turns "some dots" into "nine of these belong to one detected ring". */
+    const COMMUNITY_COLORS = ['#22d3ee','#a78bfa','#34d399','#f472b6','#60a5fa','#fbbf24','#fb7185'];
+    const commIndex = {};
+    (res.communities || []).forEach((c, i) => { commIndex[c.id] = i; });
+
+    const nodes = (res.nodes || []).map(n => {
+      const isFocus = n.PersonHash === h;
+      const base = COMMUNITY_COLORS[(commIndex[n.CommunityID] ?? 0) % COMMUNITY_COLORS.length];
+      return {
+        id: n.PersonHash,
+        label: (n.PersonHash || '').slice(0, 6),
+        title: 'hash ' + n.PersonHash + '\ncases ' + (n.CaseCount ?? '?') +
+               ' · degree ' + (n.Degree ?? '?') + ' · community ' + (n.CommunityID ?? '?'),
+        value: Number(n.CaseCount) || 1,
+        color: { background: isFocus ? '#f5a524' : base,
+                 border: isFocus ? '#ffffff' : '#0d131e' },
+        borderWidth: isFocus ? 3 : 1,
+        font: { color: '#e7ecf5', face: 'IBM Plex Mono', size: 12 },
+      };
+    });
+    const edges = (res.edges || []).map(e => ({
+      from: e.HashA, to: e.HashB, value: Number(e.Weight) || 1,
+      title: 'co-accused in ' + (e.Weight || 1) + ' case(s)',
+      color: { color: 'rgba(148,163,184,.4)' },
+    }));
+
+    if (!nodes.length){
+      emptyEl.textContent = 'NO CONNECTIONS FOUND FOR THIS HASH.';
+      emptyEl.hidden = false;
+      el('networkGraph').style.display = 'none';
+      el('networkMeta').innerHTML = '';
+      el('networkStatus').textContent = '';
+      return;
+    }
+
+    emptyEl.hidden = true;
+    el('networkGraph').style.display = 'block';
+    new vis.Network(el('networkGraph'), { nodes, edges }, {
+      physics: { stabilization: true, barnesHut: { gravitationalConstant: -4000 } },
+      nodes: { shape: 'dot', scaling: { min: 8, max: 26 } },
+      edges: { smooth: { type: 'continuous' }, width: 1, scaling: { min: 1, max: 6 } },
+      interaction: { hover: true },
+    });
+
+    el('networkStatus').textContent = nodes.length + ' NODE(S) · ' + edges.length + ' EDGE(S)';
+    const f = res.focus || {};
+    const comms = res.communities || [];
+    const mesh = Number(res.second_degree_edges) || 0;
+    el('networkMeta').innerHTML =
+      'Traced person: <span class="mono">' + (f.CaseCount ?? '?') + ' cases · degree ' +
+      (f.Degree ?? '?') + ' · community ' + (f.CommunityID ?? '?') + '</span>. ' +
+      comms.length + ' communit' + (comms.length === 1 ? 'y' : 'ies') + ' in view' +
+      (comms.length ? ' (largest ' + comms[0].size + ' members)' : '') + '. ' +
+      (mesh > 0
+        ? '<strong>' + mesh + ' neighbour-to-neighbour edge(s)</strong>. The associates are ' +
+          'connected to each other, indicating an organised ring rather than unrelated co-arrests.'
+        : 'No neighbour-to-neighbour edges. Associates are not linked to one another, ' +
+          'so this reads as repeated co-offending with unconnected individuals.');
+  } catch (e){
+    emptyEl.textContent = 'TRACE FAILED. Could not reach the network endpoint.';
+    emptyEl.hidden = false;
+    el('networkGraph').style.display = 'none';
+    el('networkStatus').textContent = 'FAILED';
+  }
+}
+
+let resolvedCases = [];
+
+async function resolveIdentity() {
+
+    const h = el("hashInput").value.trim();
+
+    if (!h) {
+        alert("Enter a Person Hash first.");
+        return;
+    }
+
+    try {
+
+        const res = await fetchJSON(
+            "/resolve?hash=" +
+            encodeURIComponent(h) +
+            "&reason=Investigation"
+        );
+
+        resolvedCases = res.data || [];
+
+        if (!resolvedCases.length) {
+            alert("No identity found.");
+            return;
+        }
+
+        const person = resolvedCases[0];
+
+        el("identityBody").innerHTML = `
+            <tr>
+                <th>Name</th>
+                <td>${person.AccusedName}</td>
+            </tr>
+            <tr>
+                <th>Gender</th>
+                <td>${person.GenderID}</td>
+            </tr>
+            <tr>
+                <th>Approx. Age</th>
+                <td>${person.AgeYear}</td>
+            </tr>
+            <tr>
+                <th>Total Cases</th>
+                <td>${resolvedCases.length}</td>
+            </tr>
+        `;
+
+        const tbody = el("casesBody");
+        tbody.innerHTML = "";
+
+        resolvedCases.forEach(c => {
+
+            tbody.innerHTML += `
+                <tr>
+                    <td>${c.AccusedName}</td>
+                    <td>${c.AgeYear}</td>
+                    <td>${c.GenderID}</td>
+                    <td>${c.CaseMasterID}</td>
+                </tr>
+            `;
+
+        });
+
+        el("casesContainer").style.display = "none";
+        el("toggleCasesBtn").textContent = "View All Cases";
+        el("resolvePanel").style.display = "block";
+
+    } catch (err) {
+
+        console.error(err);
+        alert("Identity resolution failed.");
+
+    }
+
+}
+let RISK_ROWS = [];
+
+function stationLabel(id){
+  const st = (typeof STATIONS === 'object' && STATIONS) ? STATIONS[Number(id)] : null;
+  return st && st.name ? st.name : 'PS-' + id;
+}
+function stationDistrict(id){
+  const st = (typeof STATIONS === 'object' && STATIONS) ? STATIONS[Number(id)] : null;
+  if (!st) return 'n/a';
+  const d = (LOOKUPS.districts || []).find(x => Number(x.id) === Number(st.district_id));
+  return d ? d.name : 'n/a';
+}
+function headLabel(id){
+  const h = (LOOKUPS.heads || []).find(x => Number(x.id) === Number(id));
+  return h ? h.name : 'Group ' + id;
+}
+
+async function loadForecast(){
+  el('forecastStatus').textContent = 'LOADING...';
+  const res = await fetchJSON('/riskscore');
+  RISK_ROWS = res.data || [];
+  renderForecast();
+}
+
+function renderForecast(){
+  const rows = RISK_ROWS;
+  const tierOf = r => String(r.Tier || '').toLowerCase();
+  const total = rows.length;
+  const probs = rows.map(r => Number(r.Probability) || 0);
+  const high = rows.filter(r => ['high', 'critical'].includes(tierOf(r))).length;
+  const avg = total ? probs.reduce((a, b) => a + b, 0) / total : 0;
+  const max = total ? Math.max.apply(null, probs) : 0;
+
+  el('metricPredictions').textContent = fmtInt(total);
+  el('metricHigh').textContent = fmtInt(high);
+  el('metricAvgConfidence').textContent = (avg * 100).toFixed(1) + '%';
+  el('metricMaxConfidence').textContent = (max * 100).toFixed(1) + '%';
+
+  /* With ~2,900 predictions a top-10 table hides 99.7% of the model output.
+     Filtering by station is what makes it usable: an SP wants their own
+     stations, not the statewide leaderboard. */
+  const q = (el('riskStation').value || '').trim().toLowerCase();
+  const tierPick = el('riskTier').value;
+  const headPick = el('riskHead').value;
+
+  let view = rows.filter(r => {
+    if (tierPick && tierOf(r) !== tierPick) return false;
+    if (headPick && String(r.CrimeHeadID) !== String(headPick)) return false;
+    if (!q) return true;
+    const sid = String(r.PoliceStationID);
+    const name = String(r.StationName || stationLabel(r.PoliceStationID)).toLowerCase();
+    const dist = String(r.DistrictName || '').toLowerCase();
+    return sid === q || sid.indexOf(q) === 0 ||
+           name.indexOf(q) !== -1 || dist.indexOf(q) !== -1;
+  }).sort((a, b) => Number(b.Probability) - Number(a.Probability));
+
+  const filtered = Boolean(q || tierPick || headPick);
+  const limit = filtered ? 200 : 25;
+  const shown = view.slice(0, limit);
+
+  const tbody = el('forecastBody');
+  if (!shown.length){
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-row">NO PREDICTIONS MATCH THIS FILTER.</td></tr>';
+    el('forecastStatus').textContent = fmtInt(total) + ' PREDICTIONS · 0 MATCHES';
+    return;
+  }
+
+  const html = shown.map((r, i) => {
+    const tier = tierOf(r);
+    let chip = 'sev-elevated', action = 'Routine monitoring';
+    if (tier === 'high' || tier === 'critical'){ chip = 'sev-critical'; action = 'Increase patrol'; }
+    else if (tier === 'medium'){ chip = 'sev-high'; action = 'Monitor closely'; }
+    const score = (Number(r.Probability) * 100).toFixed(1);
+    return '<tr class="' + (i === 0 && !filtered ? 'top-prediction' : '') + '">' +
+      '<td class="rank mono">' + (i + 1) + '</td>' +
+      '<td>' + (r.StationName || stationLabel(r.PoliceStationID)) + '</td>' +
+      '<td>' + (r.DistrictName || stationDistrict(r.PoliceStationID)) + '</td>' +
+      '<td>' + (r.CrimeHeadName || headLabel(r.CrimeHeadID)) + '</td>' +
+      '<td><span class="chip ' + chip + '">' + (tier ? tier.toUpperCase() : 'n/a') + '</span></td>' +
+      '<td><div class="mono">' + score + '%</div>' +
+        '<div class="progress"><div class="progress-fill" style="width:' + score + '%"></div></div></td>' +
+      '<td><span class="action-pill">' + action + '</span></td>' +
+    '</tr>';
+  }).join('');
+  tbody.innerHTML = html;
+
+  el('forecastStatus').textContent = filtered
+    ? fmtInt(view.length) + ' MATCH(ES) OF ' + fmtInt(total) + ' · SHOWING ' + shown.length
+    : fmtInt(total) + ' PREDICTIONS · TOP ' + shown.length + ' BY RISK SCORE';
+}
+
+['riskStation', 'riskTier', 'riskHead'].forEach(id => {
+  el(id).addEventListener(id === 'riskStation' ? 'input' : 'change', renderForecast);
+});
+el('riskClear').addEventListener('click', () => {
+  el('riskStation').value = ''; el('riskTier').value = ''; el('riskHead').value = '';
+  renderForecast();
+});
+el('searchBtn').addEventListener('click', loadNetwork);
+el('resolveBtn').addEventListener('click', resolveIdentity);
+el("toggleCasesBtn").addEventListener("click", () => {
+
+    const div = el("casesContainer");
+
+    if (div.style.display === "none") {
+        div.style.display = "block";
+        el("toggleCasesBtn").textContent = "Hide Cases";
+    } else {
+        div.style.display = "none";
+        el("toggleCasesBtn").textContent = "View All Cases";
+    }
+
+});
+el('hashInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadNetwork(); });
+el('districtSelect').addEventListener('change', () => {
+  loadOverview().catch(() => { el('trendStatus').textContent = 'LOAD FAILED'; });
+});
+el('headSelect').addEventListener('change', () => {
+  loadOverview().catch(() => { el('trendStatus').textContent = 'LOAD FAILED'; });
+});
+el('bandSelect').addEventListener('change', e => {
+  loadHotspots(Number(e.target.value)).catch(() => { el('hotspotStatus').textContent = 'SCAN FAILED'; });
+});
+
+
+/* boot */
+async function boot(){
+  initMap();
+  const tasks = [
+    ['lookups', loadLookups],
+    ['overview', loadOverview],
+    ['hotspots', () => loadHotspots(3)],
+    ['validation', loadValidation],
+    ['forecast', loadForecast],
+  ];
+  let failures = 0;
+  for (const [name, fn] of tasks){
+    try { await fn(); }
+    catch (e){
+      failures++;
+      console.error('[' + name + ']', e);
+    }
+  }
+  if (failures === 0) setLink('ok', 'LINK NOMINAL');
+  else if (failures < tasks.length) setLink('warn', 'PARTIAL LINK: ' + failures + ' panel(s) failed');
+  else setLink('down', 'LINK LOST: could not reach the API');
+}
+catalyst.auth.isUserAuthenticated()
+    .then(() => {
+        boot();
+    })
+    .catch(() => {
+        window.location.href = "/__catalyst/auth/login";
+    });
+</script>
+</body>
+</html>

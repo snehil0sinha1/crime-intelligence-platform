@@ -1,0 +1,11 @@
+{
+	"deployment": {
+		"name": "scorecard",
+		"stack": "python_3_13",
+		"type": "job",
+		"env_variables": {}
+	},
+	"execution": {
+		"main": "main.py"
+	}
+}

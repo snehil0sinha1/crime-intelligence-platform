@@ -1,0 +1,22 @@
+{
+  "functions": {
+    "targets": [
+      "api",
+      "ingest_validate",
+      "build_gold",
+      "build_graph",
+      "intelligence",
+      "scorecard",
+      "pipeline_orchestrator",
+      "cleanup_duplicates",
+      "build_risk_training_set",
+      "risk_scorer",
+      "unit_load"
+    ],
+    "ignore": [],
+    "source": "functions"
+  },
+  "client": {
+    "source": "client"
+  }
+}

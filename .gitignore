@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual env
+venv/
+.env/
+.venv/
+
+# Mac
+.DS_Store
+
+# VS Code
+.vscode/
+
+# Catalyst
+.catalyst/
+
+# Secrets
+.env
+*.pem
+*.key
+
+# Logs
+*.log

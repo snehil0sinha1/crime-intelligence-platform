@@ -1,0 +1,19 @@
+{
+  "name": "ksp_nightly_pipeline",
+  "comment": "Dependency-ordered nightly run. Schedule this Circuit via Job Scheduling (daily 01:00 IST). Each state targets a deployed Job Function; a failed state stops the chain so a partial run never publishes inconsistent gold marts.",
+  "start_at": "IngestValidate",
+  "states": {
+    "IngestValidate": { "type": "function", "function": "ingest_validate",
+      "input": {"objects": "$.new_objects", "batch_id": "$.batch_id"},
+      "next": "BuildGold", "on_error": "FailNotify" },
+    "BuildGold":      { "type": "function", "function": "build_gold",
+      "next": "BuildGraph", "on_error": "FailNotify" },
+    "BuildGraph":     { "type": "function", "function": "build_graph",
+      "next": "Intelligence", "on_error": "FailNotify" },
+    "Intelligence":   { "type": "function", "function": "intelligence",
+      "next": "Scorecard", "on_error": "FailNotify" },
+    "Scorecard":      { "type": "function", "function": "scorecard",
+      "end": true },
+    "FailNotify":     { "type": "function", "function": "notify_failure", "end": true }
+  }
+}
