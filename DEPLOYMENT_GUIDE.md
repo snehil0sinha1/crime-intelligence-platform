@@ -32,7 +32,7 @@ The fix is a single orchestrator Job Function instead of a Circuit. Create one e
 
 The one trade-off: a single function's execution-time budget now has to cover the whole pipeline instead of getting a budget per step. At our benchmark of roughly 2 minutes for 100k cases locally, that's comfortable. If the dataset grows by 10x, split it into two scheduled jobs — ingest+gold, then graph+intel+scorecard, 30 minutes apart — which is exactly the staggered 01:00/01:30/02:15 cron design already in the architecture PDF.
 
----
+
 
 ## 1. Create the project
 
@@ -56,7 +56,7 @@ Here's what to pick at each prompt:
 
 This creates `functions/` and `client/` directories, plus `catalyst.json` (project config — commit this) and `.catalystrc` (org binding, don't commit this).
 
----
+
 
 ## 2. Data Store — create the tables
 
@@ -77,7 +77,7 @@ Create `Quarantine` and `PipelineRun` early among the derived tables — the ver
 
 If you want data visible before the ingest function is deployed, each table's page has an Import option that accepts CSV directly — handy for the small dimension tables. Leave `CaseMaster` and its children to the function itself, since that's what adds the computed columns.
 
----
+
 
 ## 3. Stratus — the raw-data bucket
 
@@ -105,7 +105,7 @@ Bucket creation itself has to happen in the console, but object upload can be sc
 bucket.put_object("CaseMaster.csv", open("CaseMaster.csv","rb"))  # server SDK, admin scope
 ```
 
----
+
 
 ## 4. Functions — the six backend pieces
 
@@ -202,7 +202,7 @@ catalyst serve      # serves Basic/Advanced I/O functions on localhost — test 
 
 Job and Event functions can't be served locally since they're invoked internally by the platform, not over HTTP. That's exactly why the repo ships `tests/test_pipeline_local.py`, which runs the identical `run()` logic against CSVs through a mock SDK. Run it before every deploy — it's the fast feedback loop.
 
----
+
 
 ## 5. Signals — event-driven ingestion
 
@@ -216,7 +216,7 @@ This part is GUI-only, configured entirely in the console.
 
 If you decide to skip Signals entirely, the nightly job's ingest step still picks files up on its own schedule — you only lose the real-time claim, nothing breaks.
 
----
+
 
 ## 6. Job Scheduling — the nightly pipeline
 
@@ -228,13 +228,13 @@ For the cron, use a Pre-defined Cron built in the console's calendar-style build
 
 For the demo itself, don't wait for 01:00 — go to Jobs → Create Job, pick pool `ksp_pool`, target `pipeline_orchestrator`, and submit manually. The dashboard shows per-job status and duration, which is worth a screenshot for the deck; it pairs naturally with the `PipelineRun` table as your observability story.
 
----
+
 
 ## 7. Cache — hot aggregates (optional, about 10 minutes)
 
 Console → Cloud Scale → Cache → create a Segment named `hot`. Set the default TTL to around 25 hours, so entries always outlive the gap between nightly refreshes and never end up serving week-old numbers if a run happens to fail twice in a row. Populate it at the end of `build_gold` via `app.cache().segment(...).put(...)`; the `api` function checks cache before falling back to ZCQL for `/stats` with no params. Skip this whole section if time is short — the dashboard still works without it, just a little slower on first load.
 
----
+
 
 ## 8. Authentication — roles and the de-anonymisation gate
 
@@ -244,7 +244,7 @@ Use email/password as the sign-in method and skip social logins — wrong optics
 
 In the `api` function, resolve the caller through the SDK's `user_management` (`app.user_management().get_current_user()`) and pass `{"role_name": ..., "user_id": ...}` into `handle()`. The `/resolve` route already enforces `InvestigatingOfficer` there and writes to `AccessAudit`. That check has to stay server-side — hiding the button in the UI isn't a real control, it's theater.
 
----
+
 
 ## 9. Web Client Hosting — the dashboard
 
@@ -258,7 +258,7 @@ The Web Client Hosting console page shows the hosted URL once it's live — that
 
 One thing to adjust: the `API` constant at the top of `index.html` needs to match your Advanced I/O function's actual URL path. Same-origin (the `/server/api/...` pattern) means no CORS work is needed, but confirm the exact base path from the function's URL shown in the console after deploy, and test a route or two directly in the browser first — `<base>/alerts` should come back as JSON.
 
----
+
 
 ## 10. QuickML — the risk model
 
@@ -270,7 +270,7 @@ The validation split matters more than the algorithm choice here: it needs to be
 
 Once trained, deploy the model to an endpoint. A small Job Function then calls it monthly and writes into `RiskScore`. If you run out of time before this gets built, present the design from README §7 instead — a well-specified plan for a model beats a model that was trained and validated badly.
 
----
+
 
 ## 11. Verification checklist
 
